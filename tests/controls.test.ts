@@ -203,7 +203,7 @@ test('フォーカス喪失・非表示・リセットで入力を解除し、�
   controls.poll();
   win.dispatchEvent(new Event('blur'));
   assert.deepEqual(controls.getHeldInput(), released);
-  assert.deepEqual(controls.read(), IDLE);
+  assert.deepEqual(controls.read(), { ...IDLE, lanceInterrupted: true });
   win.dispatchEvent(new Event('focus'));
   controls.poll();
   assert.equal(controls.read().action, false);
@@ -211,7 +211,7 @@ test('フォーカス喪失・非表示・リセットで入力を解除し、�
   Object.assign(doc, { hidden: true });
   doc.dispatchEvent(new Event('visibilitychange'));
   assert.deepEqual(controls.getHeldInput(), released);
-  assert.deepEqual(controls.read(), IDLE);
+  assert.deepEqual(controls.read(), { ...IDLE, lanceInterrupted: true });
   Object.assign(doc, { hidden: false });
   controls.poll();
   assert.equal(controls.read().action, false);
@@ -348,4 +348,27 @@ test('ランスのゲームパッドボタン番号を設定から変更でき�
   const input=new GamepadInput(()=>[pad],{...GAMEPAD,buttons:{...GAMEPAD.buttons,lance:4}});
   input.poll();setButton(pad,4,true);input.poll();assert.equal(input.read().lance,true);
   assert.equal(input.read().lance,undefined);
+});
+
+test('短押しの解放と操作中の切断・フォーカス喪失を区別する', () => {
+  const {controls,pad,key,setPads,win}=makeControls();
+  key('keydown','lance');key('keyup','lance');
+  const tap=controls.read();
+  assert.equal(tap.lanceSource,'keyboard');
+  assert.equal(tap.lanceKeyReleased,true);
+  assert.equal(controls.read().lanceKeyReleased,undefined);
+  setButton(pad,GAMEPAD.buttons.lance,true);controls.poll();
+  assert.equal(controls.read().lanceSource,'gamepad');
+  setButton(pad,GAMEPAD.buttons.lance,false);controls.poll();
+  assert.equal(controls.read().lancePadReleased,true);
+  setButton(pad,GAMEPAD.buttons.lance,true);controls.poll();controls.read();
+  setPads([]);controls.poll();
+  const disconnected=controls.read();
+  assert.equal(disconnected.lancePadInterrupted,true);
+  assert.equal(disconnected.lancePadReleased,undefined);
+  key('keydown','lance');controls.read();
+  win.dispatchEvent(new Event('blur'));key('keyup','lance');
+  const blurred=controls.read();
+  assert.equal(blurred.lanceInterrupted,true);
+  assert.equal(blurred.lanceKeyReleased,undefined);
 });

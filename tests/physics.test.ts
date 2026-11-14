@@ -12,7 +12,8 @@ function flying(p, vx=9, vy=0, heading=0) {
 }
 test('歩行と走行は時間をかけて目標へ到達し共通の基準速度を使う',()=>{
  const p=params(), s=createState(p); ticks(s,{x:1},100,p); near(s.vx,p.walkSpeed);
- ticks(s,{x:1,wings:true},120,p); near(s.vx,p.baseSpeed);
+ const runTicks = Math.ceil((p.baseSpeed - s.vx) / (p.baseAcceleration * p.fixedStep)) + 1;
+ ticks(s,{x:1,wings:true},runTicks,p); near(s.vx,p.baseSpeed);
 });
 test('真上入力と斜め上入力で助走から離陸できる',()=>{
  for(const x of [0,1]){const p=params(),s=createState(p);s.vx=p.takeoffSpeed+p.groundFrictionOpen*p.fixedStep;step(s,{x,y:1,wings:true,action:false},p.fixedStep,p);assert.equal(s.grounded,false);assert.equal(s.mode,'glide');assert.ok(s.vy>0);}
@@ -147,7 +148,10 @@ test('自然沈下は意図的な急降下の加速を生成しない',()=>{
  near(s.vx,p.baseSpeed); assert.ok(s.vy<0);near(s.sink,p.naturalSink);
 });
 test('意図的な下入力では基準速度を超える',()=>{
- const p=params(),s=flying(p,0,-9,-Math.PI/2); ticks(s,{y:-1,wings:true},60,p);assert.ok(Math.hypot(s.vx,s.vy)>p.baseSpeed+2);
+ const p=params(),s=flying(p,0,-p.baseSpeed,-Math.PI/2);
+ s.y = p.roomHeight / 2;
+ ticks(s,{y:-1,wings:true},30,p);
+ assert.ok(Math.hypot(s.vx,s.vy)>p.baseSpeed+2);
 });
 test('速度不足では上昇できず、高速時ほど旋回が遅い',()=>{
  const p=params(),s=flying(p,0,2,Math.PI/2);step(s,{...IDLE,wings:true,y:1},p.fixedStep,p);assert.ok(s.vy<=0);assert.ok(turnRate(25,p)<turnRate(3,p));
@@ -171,10 +175,10 @@ test('羽ばたきは方向修正、資源消費、クールダウンを適用�
 });
 test('羽ばたき上限と最大速度を分離し、超過速度を切り下げない',()=>{
  // 17と28を別々の上限とする、この検証専用の条件。
- const p=params();p.flapSpeedCap=17;p.maxSpeed=28;p.baseSpeed=9;
+ const p=params();p.flapAccelerationSpeedCap=17;p.maxSpeed=28;p.baseSpeed=9;
  const s=flying(p,23);step(s,{...IDLE,wings:true,x:1,action:true},p.fixedStep,p);
- assert.ok(Math.hypot(s.vx,s.vy)>p.flapSpeedCap);
- const t=flying(p,16.9);step(t,{...IDLE,wings:true,x:1,action:true},p.fixedStep,p);assert.ok(Math.hypot(t.vx,t.vy)>p.flapSpeedCap);assert.ok(Math.hypot(t.vx,t.vy)<=p.maxSpeed);
+ assert.ok(Math.hypot(s.vx,s.vy)>p.flapAccelerationSpeedCap);
+ const t=flying(p,16.9);step(t,{...IDLE,wings:true,x:1,action:true},p.fixedStep,p);assert.ok(Math.hypot(t.vx,t.vy)>p.flapAccelerationSpeedCap);assert.ok(Math.hypot(t.vx,t.vy)<=p.maxSpeed);
  const u=flying(p,0,-100,-Math.PI/2);step(u,{...IDLE,wings:true,y:-1},p.fixedStep,p);assert.ok(Math.hypot(u.vx,u.vy)<=p.maxSpeed+1e-6);
 });
 test('スタミナ不足で羽ばたけない。入力なしの羽ばたきは上向き',()=>{
@@ -321,7 +325,7 @@ function holdParams() {
     groundFrictionFolded: 5, groundFrictionOpen: 2,
     gravity: 16, jumpVelocityFolded: 8, jumpVelocityOpen: 12, jumpHoldMaxTime: 0.25,
     glideGravity: 0, naturalSink: 0, climbCost: 0, airCoast: 0,
-    flapImpulse: 5, flapVerticalEffect: 0, flapSpeedCap: 50, maxSpeed: 100,
+    flapImpulse: 5, flapVerticalEffect: 0, flapAccelerationSpeedCap: 50, maxSpeed: 100,
     flapHoldMaxTime: 0.35, flapHoldAcceleration: 30, flapHoldStaminaRate: 30,
     staminaMax: 100, staminaCost: 20, glideRecovery: 0, fallRecovery: 0,
     flapCooldown: 0.5, safeLandingAngle: 18, wingImpactThreshold: 6,
@@ -456,7 +460,7 @@ test('羽ばたき継続中は回復を停止し、スタミナが尽きる時�
 });
 
 test('羽ばたきは加速上限を超えて長押しを継続し、解放後に今回の超過分を戻す', () => {
-  const p = holdParams(); p.flapSpeedCap = 15;
+  const p = holdParams(); p.flapAccelerationSpeedCap = 15;
   const s = flying(p, 9);
   for (let tick = 0; tick < 4; tick++) {
     step(s, { ...IDLE, wings: true, x: 1, action: tick === 0, actionHeld: true }, 0.01, p);
@@ -467,7 +471,7 @@ test('羽ばたきは加速上限を超えて長押しを継続し、解放後�
   step(s, { ...IDLE, wings: true, x: 1 }, 0.01, p);
   near(Math.hypot(s.vx, s.vy), 15.2);
   for (let tick = 0; tick < 50; tick++) step(s, { ...IDLE, wings: true, x: 1 }, 0.01, p);
-  near(Math.hypot(s.vx, s.vy), p.flapSpeedCap);
+  near(Math.hypot(s.vx, s.vy), p.flapAccelerationSpeedCap);
   const fast = flying(p, 60);
   step(fast, { ...IDLE, wings: true, x: 1, action: true, actionHeld: true }, 0.01, p);
   near(Math.hypot(fast.vx, fast.vy), 65.3);
@@ -477,26 +481,27 @@ test('羽ばたきは加速上限を超えて長押しを継続し、解放後�
   near(Math.hypot(fast.vx, fast.vy), 60);
 });
 
-test('単発羽ばたき35→45の超過分を待ち時間0.5秒で直線的に40へ戻す', () => {
-  const p = holdParams(); p.flapSpeedCap = 40; p.flapImpulse = 10;
-  const s = flying(p, 35);
+test('単発羽ばたき60→70の超過分を滑走基準30と独立に65へ戻す', () => {
+  const p = holdParams();
+  p.flapSpeedCap = 30; p.flapAccelerationSpeedCap = 65; p.flapImpulse = 10;
+  const s = flying(p, 60);
   step(s, { ...IDLE, wings: true, x: 1, action: true }, 0.1, p);
-  const peak = 45;
+  const peak = 70;
   p.airCoast = 1.4;
   near(s.vx, peak);
   near(s.cooldown, 0.5);
   for (let tick = 1; tick <= 5; tick++) {
     step(s, { ...IDLE, wings: true, x: 1 }, 0.1, p);
-    near(s.vx, peak - (peak - 40) * tick / 5);
+    near(s.vx, peak - (peak - 65) * tick / 5);
   }
   near(s.flapExcess, 0);
   near(s.flapRecoveryRemaining, 0);
   step(s, { ...IDLE, wings: true, x: 1 }, 0.1, p);
-  near(s.vx, 40 - p.airCoast * 0.1);
+  near(s.vx, 65 - p.airCoast * 0.1);
 });
 
 test('長押し時間終了後に超過分を回収し、待ち時間終了時の次の羽ばたきを保持する', () => {
-  const p = holdParams(); p.flapSpeedCap = 15; p.flapCooldown = 0.1;
+  const p = holdParams(); p.flapAccelerationSpeedCap = 15; p.flapCooldown = 0.1;
   const s = flying(p, 9);
   for (let tick = 0; tick < 35; tick++) {
     step(s, { ...IDLE, wings: true, x: 1, action: tick === 0, actionHeld: true }, 0.01, p);
@@ -510,7 +515,7 @@ test('長押し時間終了後に超過分を回収し、待ち時間終了時�
 });
 
 test('羽ばたき前の高速と回収中の急降下加速を保持する', () => {
-  const p = holdParams(); p.flapSpeedCap = 40; p.diveAcceleration = 8;
+  const p = holdParams(); p.flapAccelerationSpeedCap = 40; p.diveAcceleration = 8;
   const s = flying(p, 0, -60, -Math.PI / 2);
   s.y = 80;
   step(s, { ...IDLE, wings: true, y: -1, action: true }, 0.1, p);
@@ -520,7 +525,7 @@ test('羽ばたき前の高速と回収中の急降下加速を保持する', ()
 });
 
 test('ブレーキで失った超過分を重ねて回収しない', () => {
-  const p = holdParams(); p.flapSpeedCap = 40; p.airBrake = 20;
+  const p = holdParams(); p.flapAccelerationSpeedCap = 40; p.airBrake = 20;
   const s = flying(p, 60);
   step(s, { ...IDLE, wings: true, x: 1, action: true }, 0.1, p);
   step(s, { ...IDLE, wings: true, x: -1 }, 0.1, p);
@@ -530,7 +535,7 @@ test('ブレーキで失った超過分を重ねて回収しない', () => {
 });
 
 test('全体最大速度で切られた加速を回収せず、待ち時間0では即座に回収する', () => {
-  const p = holdParams(); p.flapSpeedCap = 40; p.flapImpulse = 10;
+  const p = holdParams(); p.flapAccelerationSpeedCap = 40; p.flapImpulse = 10;
   const s = flying(p, 95);
   step(s, { ...IDLE, wings: true, x: 1, action: true }, 0.1, p);
   near(s.vx, 100);
@@ -545,7 +550,7 @@ test('全体最大速度で切られた加速を回収せず、待ち時間0で�
 });
 
 test('回収時間がtickの途中で終わっても超過分を回収しきる', () => {
-  const p = holdParams(); p.flapSpeedCap = 40; p.flapImpulse = 10;
+  const p = holdParams(); p.flapAccelerationSpeedCap = 40; p.flapImpulse = 10;
   const s = flying(p, 35);
   step(s, { ...IDLE, wings: true, x: 1, action: true }, 0.17, p);
   for (let tick = 0; tick < 3; tick++) step(s, { ...IDLE, wings: true, x: 1 }, 0.17, p);
@@ -554,7 +559,7 @@ test('回収時間がtickの途中で終わっても超過分を回収しきる'
 });
 
 test('壁衝突で失った超過分は回収対象から除き、その後も有限の速度を保つ', () => {
-  const p = holdParams(); p.flapSpeedCap = 40;
+  const p = holdParams(); p.flapAccelerationSpeedCap = 40;
   const s = flying(p, 60);
   step(s, { ...IDLE, wings: true, x: 1, action: true }, 0.01, p);
   s.x = p.roomWidth - p.bodyWidth / 2 - 0.001;
@@ -568,7 +573,7 @@ test('壁衝突で失った超過分は回収対象から除き、その後も�
 
 test('物理刻みを変えても超過した長押し加速と回収後の速度が一致する', () => {
   const results = [0.01, 0.005].map(dt => {
-    const p = holdParams(); p.flapSpeedCap = 15;
+    const p = holdParams(); p.flapAccelerationSpeedCap = 15;
     const s = flying(p, 9);
     for (let tick = 0; tick < Math.round(p.flapHoldMaxTime / dt); tick++) {
       step(s, { ...IDLE, wings: true, x: 1, action: tick === 0, actionHeld: true }, dt, p);

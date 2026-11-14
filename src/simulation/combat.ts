@@ -2,12 +2,15 @@ import { COMBAT, type CombatConfig } from '../config/combat.ts';
 import { PARAMETERS, type Parameters } from '../config/parameters.ts';
 import { consumeFlapExcess, finishFlap, IDLE, resolveCollisions, step, type Input, type State } from './world.ts';
 import { ellipseContact, lanceContact, lanceShape, type LanceShape, type Point, type Rect } from './attackGeometry.ts';
+import { approach, clamp, wrapAngle } from './math.ts';
 
 export type Gate = Rect & { hp: number; maxHp: number; damage: number; attack: string; critical: boolean; display: number; destroyedTime: number; open: boolean };
 export type CombatState = {
   gate: Gate; ramRemaining: number; ramHit: boolean; cooldown: number;
   phase: 'idle' | 'charge' | 'shot' | 'recoil'; elapsed: number;
   savedVelocity: Point; savedHeading: number; shot: LanceShape | null;
+  aimOffset: number;
+  lanceSource: NonNullable<Input['lanceSource']>;
   shotAge: number; shotHit: boolean; message: string;
 };
 export function createGate(p: Parameters = PARAMETERS, c: CombatConfig = COMBAT): Gate {
@@ -16,7 +19,8 @@ export function createGate(p: Parameters = PARAMETERS, c: CombatConfig = COMBAT)
 }
 export function createCombat(p: Parameters = PARAMETERS,c: CombatConfig = COMBAT): CombatState {
   return {gate:createGate(p,c),ramRemaining:0,ramHit:false,cooldown:0,phase:'idle',elapsed:0,
-    savedVelocity:{x:0,y:0},savedHeading:0,shot:null,shotAge:0,shotHit:false,message:'N / RB：ランス'};
+    savedVelocity:{x:0,y:0},savedHeading:0,aimOffset:0,lanceSource:'keyboard',
+    shot:null,shotAge:0,shotHit:false,message:'N / RB：ランス'};
 }
 export function damageGate(g: Gate, damage: number, attack: string, critical: boolean,c: CombatConfig) {
   if(g.open) return;
@@ -59,7 +63,11 @@ function collideGate(s: State,previous: Point,g: Gate,p: Parameters,i: Input,imm
   resolveCollisions(s,p,immune,i,[{surface:ny===1?'床':ny===-1?'天井':'門',nx,ny}]);
   if(ny===1) {s.grounded=true;if(s.stun===0) s.mode='ground';}
 }
-function cancel(c: CombatState) {c.phase='idle';c.elapsed=0;c.message='衝突によりランス中断';}
+function cancel(c: CombatState, message = '衝突によりランス中断') {
+  c.phase = 'idle';
+  c.elapsed = 0;
+  c.message = message;
+}
 
 export function stepCombat(s: State,c: CombatState,i: Input,dt: number,p: Parameters=PARAMETERS,config: CombatConfig=COMBAT) {
   const l=config.lance,g=c.gate,previous={x:s.x,y:s.y},wasStunned=s.stun>0;
@@ -71,13 +79,24 @@ export function stepCombat(s: State,c: CombatState,i: Input,dt: number,p: Parame
   }
   if(c.shot) {c.shotAge+=dt;if(c.shotAge>=Math.max(l.displayTime,l.activeTime)) c.shot=null;}
   if(c.phase!=='idle' && wasStunned) cancel(c);
+  const source = c.phase === 'charge' ? c.lanceSource : (i.lanceSource ?? 'keyboard');
+  const interrupted = i.lanceInterrupted || (source === 'gamepad' && i.lancePadInterrupted);
+  const released = source === 'gamepad' ? i.lancePadReleased : i.lanceKeyReleased;
+  if (c.phase === 'charge') {
+    if (interrupted) cancel(c, '入力が途切れたためランス中断');
+    else if (!i.wings) cancel(c, '翼を収納したためランス中断');
+    else if (s.grounded || s.mode !== 'glide') cancel(c, '飛行終了によりランス中断');
+  }
   // 同時押しと羽ばたき継続は既存動作優先。失敗入力の予約・長押し再発動はしない。
-  if(i.lance && c.phase==='idle') {
+  if(i.lance && c.phase==='idle' && !interrupted) {
     const speed=Math.hypot(s.vx,s.vy);
     if(i.action || s.flapHoldRemaining>0) c.message='羽ばたき・ジャンプ・反転を優先';
+    else if(s.grounded || s.mode!=='glide' || !i.wings) c.message='ランスは飛行中のみ使用可能';
     else if(wasStunned || c.cooldown>0 || s.stamina<l.staminaCost || speed<l.minSpeed) c.message='ランス不可：速度・待ち時間・スタミナを確認';
     else {
       c.phase='charge';c.elapsed=0;c.savedVelocity={x:s.vx,y:s.vy};c.savedHeading=s.heading;
+      c.aimOffset = 0;
+      c.lanceSource = source;
       c.cooldown=l.cooldown;s.stamina-=l.staminaCost;s.jumpHoldRemaining=0;c.ramRemaining=0;
       c.message='溜め中';
     }
@@ -89,18 +108,22 @@ export function stepCombat(s: State,c: CombatState,i: Input,dt: number,p: Parame
     s.cooldown=Math.max(0,s.cooldown-dt);s.reverseCooldown=Math.max(0,s.reverseCooldown-dt);
     s.stamina=Math.min(p.staminaMax,s.stamina+(s.grounded?p.groundRecovery:i.wings?p.glideRecovery:p.fallRecovery)*dt);
     s.flapExcess=0;s.flapRecoveryRemaining=0;s.landingMomentum=false;s.sink=0;
-    c.elapsed+=dt;s.heading=c.savedHeading;
+    c.elapsed+=dt;
+    s.heading = wrapAngle(c.savedHeading + c.aimOffset);
     if(c.phase==='charge') {
-      const factor=Math.pow(Math.max(0,1-c.elapsed/Math.max(l.brakeTime,1e-9)),Math.max(0.01,l.brakeExponent));
-      s.vx=c.savedVelocity.x*factor;s.vy=c.savedVelocity.y*factor;
-      if(c.elapsed+1e-9>=l.chargeTime) {
-        s.vx=0;s.vy=0;c.phase='shot';c.elapsed=0;c.shot=lanceShape(s.x,s.y,c.savedHeading,p.bodyHeight,l);
+      if(released || c.elapsed+1e-9>=l.chargeMaxTime) {
+        s.vx=0;s.vy=0;c.phase='shot';c.elapsed=0;c.shot=lanceShape(s.x,s.y,s.heading,p.bodyHeight,l);
         c.shotAge=0;c.shotHit=false;c.message='ランス射出';
+      } else if (i.x || i.y) {
+        const limit = l.aimLimitDegrees * Math.PI / 180;
+        const target = wrapAngle(Math.atan2(i.y, i.x) - c.savedHeading);
+        c.aimOffset = approach(c.aimOffset, clamp(target, -limit, limit), l.aimSpeedDegrees * l.chargeAimScale * Math.PI / 180 * dt);
+        s.heading = wrapAngle(c.savedHeading + c.aimOffset);
       }
     } else if(c.phase==='shot') {
       s.vx=0;s.vy=0;
       if(c.elapsed+1e-9>=l.recoilDelay) {
-        const direction=Math.cos(c.savedHeading);
+        const direction=Math.cos(s.heading);
         s.vx=-Math.sign(Math.abs(direction)>1e-6?direction:s.facing)*l.recoilX;s.vy=l.recoilY;
         s.grounded=false;c.phase='recoil';c.elapsed=0;c.message='反動';
       }
@@ -108,7 +131,8 @@ export function stepCombat(s: State,c: CombatState,i: Input,dt: number,p: Parame
       s.vy-=p.gravity*dt;
       if(c.elapsed+1e-9>=l.recoilTime) {c.phase='idle';c.message='操作復帰';}
     }
-    s.x+=s.vx*dt;s.y+=s.vy*dt;
+    const movementDt = c.phase === 'charge' ? dt * l.chargeMotionScale : dt;
+    s.x+=s.vx*movementDt;s.y+=s.vy*movementDt;
     resolveCollisions(s,p,false,IDLE);
     if(s.stun>0) cancel(c);
     if(!s.grounded && s.stun===0) s.mode=i.wings?'glide':'fall';
@@ -141,4 +165,5 @@ export function stepCombat(s: State,c: CombatState,i: Input,dt: number,p: Parame
     if(s.stun>0) s.landingMomentum=false;
   }
   if(s.stun>0 && c.phase!=='idle') cancel(c);
+  else if(s.grounded && c.phase==='charge') cancel(c, '着地によりランス中断');
 }

@@ -50,25 +50,68 @@ test('1回の体当たりから門へのダメージは一度だけ',()=>{
   for(let j=0;j<5;j++) stepCombat(s,c,input,dt,p);
   near(c.gate.hp,90);assert.ok(s.stamina>=stamina);assert.equal(c.gate.attack,'体当たり');
 });
-test('ランスは発動時速度と姿勢を保存し、溜め中は照準・重力を固定、発射時の全速度を0にする',()=>{
+test('ランスは発動時速度を保存し、保持中に限定照準、解放時に速度0で射出する',()=>{
   const s=flight(),c=createCombat(p),before={x:s.vx,y:s.vy},stamina=s.stamina;
   stepCombat(s,c,{...input,lance:true},dt,p);
   assert.deepEqual(c.savedVelocity,before);near(c.savedHeading,0);near(s.stamina,stamina);
+  near(s.x,250+before.x*dt*COMBAT.lance.chargeMotionScale);
+  near(s.y,20+before.y*dt*COMBAT.lance.chargeMotionScale);
   assert.equal(COMBAT.lance.staminaCost,0);
-  for(let j=0;j<100 && c.phase==='charge';j++) {
-    stepCombat(s,c,{...input,x:-1,y:1},dt,p);near(s.heading,0);
-  }
+  stepCombat(s,c,{...input,y:1},dt,p);
+  near(s.heading,Math.PI/2*dt*COMBAT.lance.chargeAimScale);
+  for(let j=0;j<100;j++) stepCombat(s,c,{...input,y:1},dt,p);
+  assert.equal(c.phase,'charge');assert.equal(c.shot,null);
+  near(s.heading,Math.PI/12);near(s.vx,before.x);near(s.vy,before.y);
+  stepCombat(s,c,{...input,lanceKeyReleased:true},dt,p);
   assert.equal(c.phase,'shot');near(s.vx,0);near(s.vy,0);
   assert.ok(c.shot);const shape=structuredClone(c.shot);
+  near(shape.tip.y,s.y+Math.sin(Math.PI/12)*p.bodyHeight*(COMBAT.lance.baseOffsetH+COMBAT.lance.rangeH));
   while(c.phase==='shot') stepCombat(s,c,input,dt,p);
   near(s.vx,-COMBAT.lance.recoilX);near(s.vy,COMBAT.lance.recoilY);
   assert.deepEqual(c.shot,shape);
   while(c.phase!=='idle') stepCombat(s,c,input,dt,p);
 });
+test('入力中断が解放より優先され、操作元と異なる解放では発射しない',()=>{
+  for(const source of ['keyboard','gamepad'] as const) {
+    const s=flight(),c=createCombat(p);
+    stepCombat(s,c,{...input,lance:true,lanceSource:source},dt,p);
+    stepCombat(s,c,{...input,lanceKeyReleased:source==='gamepad',lancePadReleased:source==='keyboard'},dt,p);
+    assert.equal(c.phase,'charge');
+    stepCombat(s,c,{...input,lanceKeyReleased:true,lancePadReleased:true,
+      lanceInterrupted:source==='keyboard',lancePadInterrupted:source==='gamepad'},dt,p);
+    assert.equal(c.phase,'idle');assert.equal(c.shot,null);
+  }
+});
+test('溜め上限3秒で一度だけ自動射出し、その後の解放では再射出しない',()=>{
+  const s=flight(), c=createCombat(p);
+  c.gate.open=true;
+  stepCombat(s,c,{...input,lance:true},dt,p);
+  for(let tick=1;tick<359;tick++) stepCombat(s,c,input,dt,p);
+  assert.equal(c.phase,'charge');assert.equal(c.shot,null);
+  stepCombat(s,c,input,dt,p);
+  assert.equal(c.phase,'shot');near(s.vx,0);near(s.vy,0);
+  assert.ok(c.shot);
+  for(let tick=0;tick<120;tick++) stepCombat(s,c,input,dt,p);
+  stepCombat(s,c,{...input,lanceKeyReleased:true},dt,p);
+  assert.equal(c.phase,'idle');assert.equal(c.shot,null);
+});
+test('走行・落下中は発動できず、溜め中に翼を収納すると解放しても射出しない',()=>{
+  for(const mode of ['ground','fall','folding'] as const) {
+    const s=flight(), c=createCombat(p);
+    s.mode=mode;s.grounded=mode==='ground';
+    stepCombat(s,c,{...input,lance:true,lanceKeyReleased:true},dt,p);
+    assert.equal(c.phase,'idle');assert.equal(c.shot,null);near(c.cooldown,0);
+  }
+  const s=flight(), c=createCombat(p);
+  stepCombat(s,c,{...input,lance:true},dt,p);
+  stepCombat(s,c,{...input,wings:false,lanceKeyReleased:true},dt,p);
+  assert.equal(c.phase,'idle');assert.equal(c.shot,null);
+});
 test('反動は入力速度によらず固定で、左右の機首に対して後方・上向き',()=>{
-  for(const [speed,heading] of [[12,0],[75,0],[45,Math.PI],[30,Math.PI/2]]) {
+  const minimum = COMBAT.lance.minSpeed;
+  for(const [speed,heading] of [[minimum+1,0],[minimum+30,0],[minimum+15,Math.PI],[minimum+5,Math.PI/2]]) {
     const s=flight(),c=createCombat(p);s.vx=Math.cos(heading)*speed;s.vy=Math.sin(heading)*speed;s.heading=heading;
-    stepCombat(s,c,{...input,lance:true},dt,p);
+    stepCombat(s,c,{...input,lance:true,lanceKeyReleased:true},dt,p);
     for(let j=0;j<100 && c.phase!=='recoil';j++) stepCombat(s,c,input,dt,p);
     assert.equal(c.phase,'recoil');near(Math.abs(s.vx),COMBAT.lance.recoilX);near(s.vy,COMBAT.lance.recoilY);
     if(Math.abs(Math.cos(heading))>1e-6) assert.equal(Math.sign(s.vx),-Math.sign(Math.cos(heading)));
@@ -120,17 +163,20 @@ test('上下左向きでも同じ形状・表面判定を適用',()=>{
   }
 });
 test('ランスの命中威力は保存速度から計算され、多重フレームで増えない',()=>{
-  const s=flight(),c=createCombat(p),conf=config();conf.lance.brakeTime=0;conf.lance.chargeTime=0;
+  const s=flight(),c=createCombat(p),conf=config();
   s.vx=30;s.vy=0;c.gate.x=s.x+p.bodyHeight*(conf.lance.baseOffsetH+conf.lance.rangeH)+0.2;c.gate.y=s.y;
-  stepCombat(s,c,{...input,lance:true},dt,p,conf);
+  stepCombat(s,c,{...input,lance:true,lanceKeyReleased:true},dt,p,conf);
   near(s.vx,0);near(c.gate.damage,60);near(c.gate.hp,40);assert.equal(c.gate.critical,true);
   for(let n=0;n<20;n++) stepCombat(s,c,input,dt,p,conf);
   near(c.gate.hp,40);
 });
 test('門への非攻撃衝突は通過せず、通常のスタンを適用して溜めを中断する',()=>{
-  const s=flight(),c=createCombat(p),conf=config();conf.lance.brakeTime=0.5;conf.lance.chargeTime=1;
-  s.x=c.gate.x-1;s.y=c.gate.y;s.vx=80;s.vy=0;
+  const s=flight(),c=createCombat(p),conf=config();
+  const edge = c.gate.x-c.gate.width/2-p.bodyWidth/2;
+  s.x=edge-0.2;s.y=c.gate.y;s.vx=80;s.vy=0;
   stepCombat(s,c,{...input,lance:true},dt,p,conf);
+  assert.equal(c.phase,'charge');assert.ok(s.x<edge);
+  stepCombat(s,c,input,dt,p,conf);
   assert.ok(s.x<=c.gate.x-c.gate.width/2-p.bodyWidth/2);assert.ok(s.stun>0);assert.equal(c.phase,'idle');
   assert.equal(c.shot,null);near(c.gate.hp,100);
 });
