@@ -66,7 +66,9 @@ try {
     const dt = document.hidden ? 0 : Math.min((now - previous) / 1000, p.maxFrameTime);
     previous = now; accumulator += dt;
     while (accumulator >= p.fixedStep) {
+      const previousTurn = state.lastAirTurn;
       stepCombat(state, combat, controls.read(), p.fixedStep, p);
+      if (state.lastAirTurn && state.lastAirTurn !== previousTurn) view.onAirTurn(state.lastAirTurn);
       accumulator -= p.fixedStep;
     }
     view.draw(state,combat,dt);

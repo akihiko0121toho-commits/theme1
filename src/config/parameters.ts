@@ -4,10 +4,10 @@
 export const PARAMETERS = {
   // 部屋の横幅。大：広くなる。小：狭くなる。
   // 関係：カメラの追従範囲・開始位置と関係。暫定値／暫定処理。
-  roomWidth: 1000,
+  roomWidth: 800,
   // 部屋の高さ。大：高くなる。小：低くなる。
   // 関係：カメラの画角と関係。暫定値／暫定処理。
-  roomHeight: 50,
+  roomHeight: 200,
   // 描画用の奥行き。大：奥行きが深くなる。小：浅くなる。
   // 関係：Z方向の移動には影響しない。暫定値／暫定処理。
   roomDepth: 8,
@@ -32,6 +32,7 @@ export const PARAMETERS = {
   // 画面端の余白。大：キャラクターが中央寄りに収まる。小：端に近づける。
   // 関係：画角の最小サイズにも関係。暫定値／暫定処理。
   cameraPadding: 2,
+
   // 速度連動カメラの試遊用設定。表示範囲・先行距離はワールド単位。
   cameraSpeedForMaxView: 40,
   cameraMaxViewHeight: 27,
@@ -41,12 +42,19 @@ export const PARAMETERS = {
   cameraZoomResponse: 5,
   cameraLookAheadResponse: 8,
 
+  // 急旋回の検知角度（度）と、羽ばたき前後に必要な最低速度。
+  cameraSharpTurnDegrees: 45,
+  cameraSharpTurnMinSpeed: 20,
+  // 急旋回・緊急反転後に先行目標を抑える秒数と、通常値に対する比率。
+  cameraTurnHoldTime: 0.2,
+  cameraTurnLeadScale: 0.25,
+
   // 歩行目標速度。大：歩行が速くなる。小：遅くなる。
   // 関係：baseSpeed より小さい値を推奨。暫定値／暫定処理。
   walkSpeed: 8,
   // 走行・等速滑空の共通基準速度。大：両方速くなる。小：両方遅くなる。
   // 関係：baseAcceleration・takeoffSpeed と関係。暫定値／暫定処理。
-  baseSpeed: 20,
+  baseSpeed: 30,
   // 走行と基準滑空速度への共通加速度。大：素早く到達。小：到達に時間がかかる。
   // 関係：速度不足の上昇抑制は別処理。暫定値／暫定処理。
   baseAcceleration: 15,
@@ -119,13 +127,13 @@ export const PARAMETERS = {
   rearArcDegrees: 120,
 
   // 羽ばたきの加速量。大：速度を得やすい。小：加速が弱い。
-  // 関係：flapSpeedCap を超える分も加算し、終了後に超過分を回収する。調整用仮値。
+  // 関係：flapAccelerationSpeedCap を超える分も加算し、終了後に超過分を回収する。調整用仮値。
   flapImpulse: 10,
   // 羽ばたき開始後に追加加速できる最大秒数。大きいほど長く、小さいほど短く継続する。
   // 関係：ボタン解放・スタミナ不足・翼収納・スタン・着地でも終了。初期仮値。
-  flapHoldMaxTime: 2.0,
+  flapHoldMaxTime: 1.0,
   // 長押し羽ばたき中の追加加速度。大きいほど速く加速し、小さいほど緩やかに加速する。
-  // 関係：flapSpeedCap を超えても受付時間内は加算。maxSpeed を適用。調整用仮値。
+  // 関係：flapAccelerationSpeedCap を超えても受付時間内は加算。maxSpeed を適用。調整用仮値。
   flapHoldAcceleration: 20,
   // 長押し羽ばたき中の毎秒スタミナ消費量。大きいほど早く消耗し、小さいほど長持ちする。
   // 関係：開始時のstaminaCostに追加して消費。継続中の回復は停止。初期仮値。
@@ -133,14 +141,15 @@ export const PARAMETERS = {
   // 羽ばたきの方向修正率（0〜1）。大：入力方向へ即応。小：元の速度方向が残る。
   // 関係：速度の大きさの上限とは独立。暫定値／暫定処理。
   flapDirection: 0.94,
-  // 羽ばたき終了後に超過分を戻す基準速度。大：回収する速度が少ない。小：多い。
-  // 関係：羽ばたきの全量加速後、flapCooldown 秒で今回の超過分だけを回収。調整用仮値。
+  // 滑走の基準値として保持。通常の滑空速度は baseSpeed で調整する。
   flapSpeedCap: 30,
+  // 羽ばたき加速の上限目安。flapCooldown 秒で、この値を超えた羽ばたき由来の速度を回収する。
+  flapAccelerationSpeedCap: 65,
   // 羽ばたき方向による上下速度の増減量。大：上向き消費・下向き増加が強い。小：上下差が弱い。
-  // 関係：flapSpeedCap を超える分も加算し、終了後の回収対象に含む。調整用仮値。
+  // 関係：flapAccelerationSpeedCap を超える分も加算し、終了後の回収対象に含む。調整用仮値。
   flapVerticalEffect: 1.5,
   // 全状態共通の最大速度。大：最高速度が高い。小：低い。
-  // 関係：自然落下・急降下にも適用。flapSpeedCap とは別。暫定値／暫定処理。
+  // 関係：自然落下・急降下にも適用。flapAccelerationSpeedCap とは別。暫定値／暫定処理。
   maxSpeed: 100,
   // 最大スタミナ。大：羽ばたける回数が増える。小：減る。
   // 関係：staminaCost と組合せ。暫定値／暫定処理。
@@ -162,7 +171,7 @@ export const PARAMETERS = {
   stunRecovery: 0,
   // 羽ばたき終了後の待ち時間（秒）。大きいほど連発しにくく、小さいほど次を出しやすい。
   // 関係：継続終了後、この秒数で羽ばたきの超過速度を回収。0なら終了時に即回収。調整用仮値。
-  flapCooldown: 1.0,
+  flapCooldown: 0.3,
   // 緊急反転で羽ばたきの資源を共有。大：trueでスタミナ・待ち時間を共有。小：falseで反転専用資源を使用。
   // 関係：未決定の暫定処理。暫定値／暫定処理。
   reverseSharesResources: false,
@@ -171,7 +180,7 @@ export const PARAMETERS = {
   reverseCost: 30,
   // 共有しない場合の反転待ち時間。大：連続反転しにくい。小：しやすい。
   // 関係：reverseSharesResources=false 時のみ。暫定値／暫定処理。
-  reverseCooldown: 2,
+  reverseCooldown: 1.5,
   // 低速時の緊急反転の損失率。大：速度を失う。小：速度を維持。
   // 関係：高速側へ速度比で補間。暫定値／暫定処理。
   reverseLowLoss: 0.08,
@@ -195,7 +204,7 @@ export const PARAMETERS = {
   wingImpactThreshold: 6,
   // 収納時のスタン発生の全速度閾値。大：スタンしにくい。小：しやすい。
   // 関係：角度を使用せず全ての面で共通。暫定値／暫定処理。
-  foldImpactThreshold: 30,
+  foldImpactThreshold: 20,
   // 衝突で失う接線速度の比率。大：大きく減速。小：速度を保持。
   // 関係：展開中は侵入角度に応じて強度調整。暫定値／暫定処理。
   collisionLoss: 0.4,

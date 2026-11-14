@@ -22,6 +22,7 @@ export class FlightScene {
   private viewHeight = 0;
   private leadX = 0;
   private leadY = 0;
+  private turnHoldRemaining = 0;
   constructor(private host: HTMLElement, private p: Parameters) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -124,6 +125,16 @@ export class FlightScene {
     this.viewHeight = this.baseViewHeight;
     this.leadX = 0;
     this.leadY = 0;
+    this.turnHoldRemaining = 0;
+  }
+  onAirTurn(turn: NonNullable<State['lastAirTurn']>) {
+    if (!this.speedCamera || !this.p.cameraFollow) return;
+    if (turn.reverse || (
+      Math.min(turn.beforeSpeed, turn.afterSpeed) >= this.p.cameraSharpTurnMinSpeed &&
+      turn.angleDegrees >= this.p.cameraSharpTurnDegrees
+    )) {
+      this.turnHoldRemaining = this.p.cameraTurnHoldTime;
+    }
   }
   private updateProjection() {
     const minimum = this.p.bodyHeight + this.p.cameraPadding * 2;
@@ -151,10 +162,11 @@ export class FlightScene {
       const targetHeight = this.baseViewHeight + (this.p.cameraMaxViewHeight - this.baseViewHeight) * ratio;
       const leadTime = speed > 0 ? Math.min(this.p.cameraLookAheadTime, this.p.cameraMaxLookAhead / speed) : 0;
       const zoomBlend = 1 - Math.exp(-this.p.cameraZoomResponse * dt);
-      const leadBlend = 1 - Math.exp(-this.p.cameraLookAheadResponse * dt);
       this.viewHeight += (targetHeight - this.viewHeight) * zoomBlend;
-      this.leadX += (s.vx * leadTime - this.leadX) * leadBlend;
-      this.leadY += (s.vy * leadTime - this.leadY) * leadBlend;
+      const heldTime = Math.min(dt, this.turnHoldRemaining);
+      this.turnHoldRemaining -= heldTime;
+      this.blendLead(s.vx * leadTime * this.p.cameraTurnLeadScale, s.vy * leadTime * this.p.cameraTurnLeadScale, heldTime);
+      this.blendLead(s.vx * leadTime, s.vy * leadTime, dt - heldTime);
     }
     this.updateProjection();
     const safeLead = (lead: number, extent: number) => {
@@ -168,5 +180,11 @@ export class FlightScene {
     this.camera.updateMatrixWorld();
     this.combatView.draw(s,combat,this.camera,this.host);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private blendLead(x: number, y: number, dt: number) {
+    const blend = 1 - Math.exp(-this.p.cameraLookAheadResponse * dt);
+    this.leadX += (x - this.leadX) * blend;
+    this.leadY += (y - this.leadY) * blend;
   }
 }

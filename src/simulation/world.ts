@@ -14,6 +14,7 @@ export type State = {
   lastAction: string;
   // 通常羽ばたき成立の通し番号。戦闘側が読み取り、移動計算には使わない。
   flapSerial: number;
+  lastAirTurn?: { reverse: boolean; beforeSpeed: number; afterSpeed: number; angleDegrees: number };
 };
 export function createState(p: Parameters = PARAMETERS): State {
   return { x: p.roomWidth * 0.25, y: p.bodyHeight / 2, vx: 0, vy: 0,
@@ -34,7 +35,7 @@ function limitSpeed(s: State, p: Parameters) {
 // 羽ばたき以外の減速も超過分から差し引き、既に失った加速を二重に回収しない。
 export function consumeFlapExcess(s: State, beforeSpeed: number, p: Parameters) {
   const speed = magnitude(s.vx, s.vy);
-  s.flapExcess = Math.min(Math.max(0, speed - p.flapSpeedCap),
+  s.flapExcess = Math.min(Math.max(0, speed - p.flapAccelerationSpeedCap),
     Math.max(0, s.flapExcess - Math.max(0, beforeSpeed - speed)));
 }
 
@@ -42,7 +43,7 @@ function recoverFlapSpeed(s: State, dt: number, p: Parameters) {
   const speed = magnitude(s.vx, s.vy);
   const duration = Math.min(dt, s.flapRecoveryRemaining);
   const fraction = s.flapRecoveryRemaining > 0 ? duration / s.flapRecoveryRemaining : 1;
-  const loss = Math.min(s.flapExcess * fraction, Math.max(0, speed - p.flapSpeedCap));
+  const loss = Math.min(s.flapExcess * fraction, Math.max(0, speed - p.flapAccelerationSpeedCap));
   if (speed > 0) {
     s.vx *= (speed - loss) / speed;
     s.vy *= (speed - loss) / speed;
@@ -79,7 +80,7 @@ function continueFlap(s: State, i: Input, dt: number, p: Parameters) {
   const correction = 1 - Math.pow(1 - clamp(p.flapDirection, 0, 1), duration / p.flapHoldMaxTime);
   const angle = current + wrapAngle(target - current) * correction;
   const nextSpeed = Math.min(p.maxSpeed, Math.max(0, speed + p.flapHoldAcceleration * duration));
-  s.flapExcess += Math.max(0, nextSpeed - Math.max(speed, p.flapSpeedCap));
+  s.flapExcess += Math.max(0, nextSpeed - Math.max(speed, p.flapAccelerationSpeedCap));
   s.vx = Math.cos(angle) * nextSpeed;
   s.vy = Math.sin(angle) * nextSpeed;
   s.sink = 0;
@@ -108,13 +109,19 @@ function airAction(s: State, i: Input, rear: boolean, p: Parameters) {
     // 全量を加算し、今回の羽ばたきで生じた超過分を終了後に回収する。
     const verticalChange = -dir.y * p.flapVerticalEffect;
     nextSpeed = Math.min(p.maxSpeed, Math.max(0, speed + p.flapImpulse + verticalChange));
-    s.flapExcess += Math.max(0, nextSpeed - Math.max(speed, p.flapSpeedCap));
+    s.flapExcess += Math.max(0, nextSpeed - Math.max(speed, p.flapAccelerationSpeedCap));
     const target = Math.atan2(dir.y, dir.x);
     angle = speed < 1e-6 ? target : Math.atan2(s.vy, s.vx) + wrapAngle(target - Math.atan2(s.vy, s.vx)) * p.flapDirection;
     s.heading = target;
     s.lastAction = '羽ばたき';
     s.flapSerial++;
   }
+  s.lastAirTurn = {
+    reverse: rear,
+    beforeSpeed: speed,
+    afterSpeed: nextSpeed,
+    angleDegrees: Math.abs(wrapAngle(angle - Math.atan2(s.vy, s.vx))) * 180 / Math.PI,
+  };
   s.vx = Math.cos(angle) * nextSpeed;
   s.vy = Math.sin(angle) * nextSpeed;
   consumeFlapExcess(s, speed, p);
