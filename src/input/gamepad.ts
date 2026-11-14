@@ -17,6 +17,9 @@ export class GamepadInput {
   private held: HeldInput = { left: false, right: false, up: false, down: false, wings: false, action: false, lance: false };
   private lanceQueued = false;
   private lanceWasHeld = false;
+  private lanceAccepted = false;
+  private lanceReleased = false;
+  private lanceInterrupted = false;
   private queued = false;
   private actionWasHeld = false;
   private actionAccepted = false;
@@ -30,6 +33,9 @@ export class GamepadInput {
   }
 
   clear() {
+    this.lanceInterrupted ||= this.lanceAccepted || this.lanceReleased;
+    this.lanceAccepted = false;
+    this.lanceReleased = false;
     this.direction = { x: 0, y: 0 };
     this.held = { left: false, right: false, up: false, down: false, wings: false, action: false, lance: false };
     this.lanceQueued = false;
@@ -98,6 +104,9 @@ export class GamepadInput {
 
     const key = pad.index + ':' + pad.id;
     if (this.deviceKey !== key) {
+      this.lanceInterrupted ||= this.lanceAccepted || this.lanceReleased;
+      this.lanceAccepted = false;
+      this.lanceReleased = false;
       // 接続・再接続・フォーカス復帰時に、押したままのAから意図しないジャンプを発生させない。
       this.queued = false;
       this.actionAccepted = false;
@@ -107,7 +116,14 @@ export class GamepadInput {
       this.actionAccepted = true;
     }
     if (!this.held.action) this.actionAccepted = false;
-    if (this.deviceKey === key && this.held.lance && !this.lanceWasHeld) this.lanceQueued = true;
+    if (this.deviceKey === key && this.held.lance && !this.lanceWasHeld) {
+      this.lanceQueued = true;
+      this.lanceAccepted = true;
+    }
+    if (!this.held.lance && this.lanceAccepted) {
+      this.lanceReleased = true;
+      this.lanceAccepted = false;
+    }
     this.lanceWasHeld = this.held.lance;
     this.actionWasHeld = this.held.action;
     this.deviceKey = key;
@@ -119,9 +135,14 @@ export class GamepadInput {
 
   read(): Input {
     const input = { ...IDLE, ...this.direction, wings: this.held.wings, action: this.queued, actionHeld: this.held.action && this.actionAccepted };
-    const result = this.lanceQueued ? { ...input, lance: true } : input;
+    const result: Input = input;
+    if (this.lanceQueued) result.lance = true;
+    if (this.lanceReleased) result.lancePadReleased = true;
+    if (this.lanceInterrupted) result.lancePadInterrupted = true;
     this.queued = false;
     this.lanceQueued = false;
+    this.lanceReleased = false;
+    this.lanceInterrupted = false;
     return result;
   }
 }

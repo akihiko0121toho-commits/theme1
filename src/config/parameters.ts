@@ -144,7 +144,7 @@ export const PARAMETERS = {
   // 滑走の基準値として保持。通常の滑空速度は baseSpeed で調整する。
   flapSpeedCap: 30,
   // 羽ばたき加速の上限目安。flapCooldown 秒で、この値を超えた羽ばたき由来の速度を回収する。
-  flapAccelerationSpeedCap: 65,
+  flapAccelerationSpeedCap: 50,
   // 羽ばたき方向による上下速度の増減量。大：上向き消費・下向き増加が強い。小：上下差が弱い。
   // 関係：flapAccelerationSpeedCap を超える分も加算し、終了後の回収対象に含む。調整用仮値。
   flapVerticalEffect: 1.5,

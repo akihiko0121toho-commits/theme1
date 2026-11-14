@@ -6,6 +6,7 @@ export class Controls {
   private keyboard: Keyboard;
   private gamepad: GamepadInput;
   private focused: boolean;
+  private lanceInterrupted = false;
 
   constructor(keyboard = new Keyboard(), gamepad = new GamepadInput()) {
     this.keyboard = keyboard;
@@ -22,6 +23,7 @@ export class Controls {
   }
 
   clear() {
+    this.lanceInterrupted = true;
     this.keyboard.clear();
     this.gamepad.clear();
   }
@@ -46,7 +48,9 @@ export class Controls {
   }
 
   read(): Input {
-    if (!this.focused || document.hidden) return { ...IDLE };
+    const interrupted = this.lanceInterrupted;
+    this.lanceInterrupted = false;
+    if (!this.focused || document.hidden) return interrupted ? { ...IDLE, lanceInterrupted: true } : { ...IDLE };
     const keyboard = this.keyboard.read();
     const gamepad = this.gamepad.read();
     // 同時操作の方向はキーボードを優先。X・A相当の操作は両方の入力を受け付ける。
@@ -56,7 +60,11 @@ export class Controls {
       wings: keyboard.wings || gamepad.wings,
       action: keyboard.action || gamepad.action,
       actionHeld: keyboard.actionHeld || gamepad.actionHeld,
-      ...((keyboard.lance || gamepad.lance) ? { lance: true } : {}),
+      ...((keyboard.lance || gamepad.lance) ? { lance: true, lanceSource: keyboard.lance ? 'keyboard' : 'gamepad' } as const : {}),
+      ...(keyboard.lanceKeyReleased ? { lanceKeyReleased: true } : {}),
+      ...(gamepad.lancePadReleased ? { lancePadReleased: true } : {}),
+      ...(gamepad.lancePadInterrupted ? { lancePadInterrupted: true } : {}),
+      ...(interrupted ? { lanceInterrupted: true } : {}),
     };
   }
 }

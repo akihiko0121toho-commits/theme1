@@ -3,6 +3,7 @@ import { COMBAT } from '../config/combat.ts';
 import type { Parameters } from '../config/parameters.ts';
 import type { CombatState } from '../simulation/combat.ts';
 import type { State } from '../simulation/world.ts';
+import type { LanceShape } from '../simulation/attackGeometry.ts';
 
 export class CombatView {
   private gate = new THREE.Mesh(new THREE.BoxGeometry(COMBAT.gate.width,COMBAT.gate.height,COMBAT.gate.depth),
@@ -23,13 +24,14 @@ export class CombatView {
     this.label.className='gate-label';host.append(this.label);
     this.label.innerHTML='<strong class="gate-title"></strong><div class="gate-hp"></div><div class="gate-meter"><span></span></div><div class="gate-damage"></div>';
   }
-  draw(s: State,c: CombatState,camera: THREE.Camera,host: HTMLElement) {
+  draw(s: State,c: CombatState,camera: THREE.Camera,host: HTMLElement,preview: LanceShape | null) {
     const g=c.gate;
     this.gate.position.set(g.x,g.y,0);
     this.gate.visible=!g.open || !COMBAT.gate.hideDestroyed;
     this.gate.material.opacity=g.open?0.15:1;
-    const shot=c.shot;
-    this.triangle.visible=this.critical.visible=Boolean(shot && c.shotAge<COMBAT.lance.displayTime);
+    const shot=preview ?? (c.shotAge<COMBAT.lance.displayTime ? c.shot : null);
+    this.triangle.visible=this.critical.visible=Boolean(shot);
+    this.triangle.material.opacity=COMBAT.lance.opacity * (preview ? 0.5 : 1);
     if(shot) {
       const positions=this.triangle.geometry.getAttribute('position') as THREE.BufferAttribute;
       [shot.left,shot.right,shot.tip].forEach((point,i)=>positions.setXYZ(i,point.x,point.y,0.7));

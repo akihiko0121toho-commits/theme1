@@ -2,7 +2,7 @@
 export const COMBAT = {
   ram: {
     // 秒。大きいほど羽ばたき開始後の攻撃が長続きする。長押しでは延長しない。
-    duration: 0.2,
+    duration: 0.5,
     // 体格に対する倍率。指示値1.2。大きいほど接触しやすい。翼を含めない。
     size: 1.2,
     // 固定威力。大きいほど門のHPが減る。速度補正と加算する。
@@ -16,17 +16,23 @@ export const COMBAT = {
   },
   lance: {
     // 最低速度。大きいほど助走が必要。入力時の速度を参照。
-    minSpeed: 10,
+    minSpeed: 30,
     // 共有スタミナの消費。ユーザー指定で初期値0。増やすと発動回数が減る。
     staminaCost: 0,
     // 秒。大きいほど連射間隔が長い。羽ばたきの待ち時間とは独立。
-    cooldown: 1,
-    // 溜め秒数。大きいほど発射が遅い。溜め中は重力・照準修正なし。
-    chargeTime: 0.25,
-    // 減速秒数。大きいほど緩やか。chargeTime以下を推奨。
-    brakeTime: 0.15,
-    // 減速曲線の指数。1は線形、大きいほど早く減速。仮値。
-    brakeExponent: 1,
+    cooldown: 3,
+    // 溜め開始時の機首から片側に調整できる角度と、毎秒の照準旋回角度。
+    aimLimitDegrees: 15,
+    aimSpeedDegrees: 90,
+    // 溜めの上限（通常時間の秒数）。到達すると自動射出する。
+    chargeMaxTime: 3,
+    // 溜め中の移動・照準・カメラ補間の倍率。独立した試遊用仮値。
+    chargeMotionScale: 0.25,
+    chargeAimScale: 0.7,
+    chargeCameraScale: 0.65,
+    // 専用カメラの表示高と補間の応答速度（毎秒）。
+    cameraViewHeight: 14,
+    cameraResponse: 10,
     // 判定持続秒数。大きいほど後から範囲に入る対象を拾う。同一対象は一度だけ。
     activeTime: 0.08,
     // 入力時速度から基本威力を求める差し替え可能な仮の比例式。
@@ -46,7 +52,7 @@ export const COMBAT = {
     // 射出後から反動までの秒数。大きいほど停止が長い。射出瞬間は必ず速度0。
     recoilDelay: 0.05,
     // 固定反動の水平・垂直速度。大きいほど後退・上昇。入力速度とは独立。
-    recoilX: 6, recoilY: 5,
+    recoilX: 20, recoilY: 20,
     // 反動中の操作拘束秒数。大きいほど通常操作への復帰が遅い。
     recoilTime: 0.12,
     // 射出範囲の表示秒数と不透明度。判定時間とは独立。大きいほど長く・濃く見える。

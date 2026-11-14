@@ -7,6 +7,7 @@ import { createState } from './simulation/world.ts';
 import { createCombat, createGate, stepCombat } from './simulation/combat.ts';
 import { COMBAT } from './config/combat.ts';
 import { FlightScene } from './render/scene.ts';
+import { clamp } from './simulation/math.ts';
 
 const host = document.querySelector<HTMLElement>('#viewport')!;
 const debug = document.querySelector<HTMLElement>('#debug')!;
@@ -27,6 +28,10 @@ const labels = { ground: '地上', glide: '滑空', folding: '翼収納中', fal
 try {
   const view = new FlightScene(host, p);
   const controls = new Controls();
+  const minimapRoom = document.querySelector<HTMLElement>('#minimap-room')!;
+  const minimapRolo = document.querySelector<HTMLElement>('#minimap-rolo')!;
+  const minimapGate = document.querySelector<HTMLElement>('#minimap-gate')!;
+  minimapRoom.style.aspectRatio = String(p.roomWidth / p.roomHeight);
   let state = createState(p), previous = performance.now(), accumulator = 0;
   let combat = createCombat(p);
   debug.hidden = !p.debug;
@@ -45,17 +50,10 @@ try {
   document.querySelector<HTMLElement>('#controls-help')!.textContent =
     movementKeys + ' 移動方向　' + KEYS.wings.map(code => code.replace(/^Key/, '')).join('/') +
     ' 長押しで走行・翼展開　' + KEYS.action.join('/') +
-    ' 押す長さでジャンプ・羽ばたき調整（羽ばたき開始時に体当たり）　' + KEYS.lance.map(code => code.replace(/^Key/, '')).join('/') + ' / RB：ランス　｜ F310：十字キー・左スティック / X / A（背面X）';
+    ' 押す長さでジャンプ・羽ばたき調整（羽ばたき開始時に体当たり）　' + KEYS.lance.map(code => code.replace(/^Key/, '')).join('/') + ' / RB：押して溜め、離して射出　｜ F310：十字キー・左スティック / X / A（背面X）';
   document.querySelector<HTMLButtonElement>('#reset')!.addEventListener('click', () => {
     state = createState(p); combat = createCombat(p); controls.clear(); accumulator = 0;
     view.resetCamera();
-  });
-  const cameraToggle = document.querySelector<HTMLButtonElement>('#speed-camera')!;
-  cameraToggle.disabled = !p.cameraFollow;
-  cameraToggle.addEventListener('click', () => {
-    const enabled = cameraToggle.getAttribute('aria-pressed') !== 'true';
-    cameraToggle.setAttribute('aria-pressed', String(enabled));
-    view.setSpeedCamera(enabled);
   });
   document.querySelector<HTMLButtonElement>('#restore-gate')!.addEventListener('click', () => {
     combat.gate=createGate(p); combat.ramHit=true; combat.shotHit=true;
@@ -72,6 +70,15 @@ try {
       accumulator -= p.fixedStep;
     }
     view.draw(state,combat,dt);
+    minimapRolo.style.left = clamp(state.x / p.roomWidth, 0, 1) * 100 + '%';
+    minimapRolo.style.bottom = clamp(state.y / p.roomHeight, 0, 1) * 100 + '%';
+    const gate = combat.gate;
+    minimapGate.hidden = gate.open;
+    if (!gate.open) {
+      minimapGate.style.left = gate.x / p.roomWidth * 100 + '%';
+      minimapGate.style.bottom = (gate.y - gate.height / 2) / p.roomHeight * 100 + '%';
+      minimapGate.style.height = gate.height / p.roomHeight * 100 + '%';
+    }
     document.querySelector<HTMLElement>('#stamina-value')!.textContent=state.stamina.toFixed(0)+' / '+p.staminaMax;
     document.querySelector<HTMLElement>('#stamina-fill')!.style.transform='scaleX('+(p.staminaMax>0?state.stamina/p.staminaMax:0)+')';
     const staminaGauge=document.querySelector<HTMLElement>('#stamina-gauge')!;

@@ -7,12 +7,19 @@
   </head>
   <body>
     <main id="app">
-      <div id="viewport"></div>
+      <div id="viewport">
+        <aside id="minimap" aria-label="部屋全体とロロの現在位置">
+          <div class="minimap-caption">ミニマップ</div>
+          <div id="minimap-room" aria-hidden="true">
+            <span id="minimap-gate"></span>
+            <span id="minimap-rolo"></span>
+          </div>
+        </aside>
+      </div>
       <header>
         <span class="tag">THEME 01 / PROTOTYPE v0.2</span>
         <h1>飛行操作実験室</h1>
         <p id="controls-help">WASD 移動方向　M 長押しで走行・翼展開　Space 押す長さでジャンプ・羽ばたき調整　｜ F310：十字キー・左スティック / X / A（背面X）</p>
-        <button id="speed-camera" type="button" aria-pressed="false">速度連動カメラ</button>
       </header>
       <aside id="debug" aria-label="操作状態"></aside>
       <div id="play-hud">

@@ -1,7 +1,15 @@
 import { PARAMETERS, type Parameters } from '../config/parameters.ts';
 import { approach, clamp, impactAngle, isRearInput, magnitude, normalize, turnToward, wrapAngle } from './math.ts';
 
-export type Input = { x: number; y: number; wings: boolean; action: boolean; actionHeld: boolean; lance?: boolean };
+export type Input = {
+  x: number; y: number; wings: boolean; action: boolean; actionHeld: boolean;
+  lance?: boolean;
+  lanceSource?: 'keyboard' | 'gamepad';
+  lanceKeyReleased?: boolean;
+  lancePadReleased?: boolean;
+  lanceInterrupted?: boolean;
+  lancePadInterrupted?: boolean;
+};
 export const IDLE: Input = { x: 0, y: 0, wings: false, action: false, actionHeld: false };
 export type Mode = 'ground' | 'glide' | 'folding' | 'fall' | 'stun';
 export type State = {
