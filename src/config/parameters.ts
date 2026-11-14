@@ -32,6 +32,14 @@ export const PARAMETERS = {
   // 画面端の余白。大：キャラクターが中央寄りに収まる。小：端に近づける。
   // 関係：画角の最小サイズにも関係。暫定値／暫定処理。
   cameraPadding: 2,
+  // 速度連動カメラの試遊用設定。表示範囲・先行距離はワールド単位。
+  cameraSpeedForMaxView: 40,
+  cameraMaxViewHeight: 27,
+  cameraLookAheadTime: 0.2,
+  cameraMaxLookAhead: 8,
+  // 指数補間の応答速度（毎秒）。大きいほど素早く追従する。
+  cameraZoomResponse: 5,
+  cameraLookAheadResponse: 8,
 
   // 歩行目標速度。大：歩行が速くなる。小：遅くなる。
   // 関係：baseSpeed より小さい値を推奨。暫定値／暫定処理。

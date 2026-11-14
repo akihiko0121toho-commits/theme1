@@ -48,6 +48,14 @@ try {
     ' 押す長さでジャンプ・羽ばたき調整（羽ばたき開始時に体当たり）　' + KEYS.lance.map(code => code.replace(/^Key/, '')).join('/') + ' / RB：ランス　｜ F310：十字キー・左スティック / X / A（背面X）';
   document.querySelector<HTMLButtonElement>('#reset')!.addEventListener('click', () => {
     state = createState(p); combat = createCombat(p); controls.clear(); accumulator = 0;
+    view.resetCamera();
+  });
+  const cameraToggle = document.querySelector<HTMLButtonElement>('#speed-camera')!;
+  cameraToggle.disabled = !p.cameraFollow;
+  cameraToggle.addEventListener('click', () => {
+    const enabled = cameraToggle.getAttribute('aria-pressed') !== 'true';
+    cameraToggle.setAttribute('aria-pressed', String(enabled));
+    view.setSpeedCamera(enabled);
   });
   document.querySelector<HTMLButtonElement>('#restore-gate')!.addEventListener('click', () => {
     combat.gate=createGate(p); combat.ramHit=true; combat.shotHit=true;
@@ -61,7 +69,7 @@ try {
       stepCombat(state, combat, controls.read(), p.fixedStep, p);
       accumulator -= p.fixedStep;
     }
-    view.draw(state,combat);
+    view.draw(state,combat,dt);
     document.querySelector<HTMLElement>('#stamina-value')!.textContent=state.stamina.toFixed(0)+' / '+p.staminaMax;
     document.querySelector<HTMLElement>('#stamina-fill')!.style.transform='scaleX('+(p.staminaMax>0?state.stamina/p.staminaMax:0)+')';
     const staminaGauge=document.querySelector<HTMLElement>('#stamina-gauge')!;
