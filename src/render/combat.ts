@@ -38,7 +38,7 @@ export class CombatView {
       positions.needsUpdate=true;
       this.critical.position.set(shot.tip.x,shot.tip.y,0.75);this.critical.scale.setScalar(shot.radius);
     }
-    this.ram.visible=c.ramRemaining>0;
+    this.ram.visible=!this.factory && c.ramRemaining>0;
     this.ram.position.set(s.x,s.y,0.75);
     this.ram.scale.set(this.p.bodyWidth*COMBAT.ram.size/2,this.p.bodyHeight*COMBAT.ram.size/2,1);
     this.ram.rotation.z=s.heading-Math.PI/2;
