@@ -1,0 +1,172 @@
+body[data-scene="factory"] {
+  background: #172127;
+  color: #eee9da;
+}
+
+[data-scene="factory"] header {
+  padding: 13px clamp(16px, 3vw, 42px) 12px;
+  background: #182126;
+  border-color: #50564b;
+}
+
+[data-scene="factory"] .tag {
+  color: #b4bf9b;
+  letter-spacing: 0.22em;
+}
+
+[data-scene="factory"] h1 {
+  font-family: "Yu Mincho", "Hiragino Mincho ProN", serif;
+  font-size: clamp(19px, 2.5vw, 32px);
+  line-height: 1.25;
+  margin: 4px 0 9px;
+}
+
+[data-scene="factory"] h1 span {
+  display: inline-block;
+  margin-left: 0.9em;
+  color: #d7bd80;
+  font: 600 0.42em "Yu Gothic", sans-serif;
+  vertical-align: 0.2em;
+}
+
+[data-scene="factory"] #controls-help {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  color: #d0d7ce;
+  font-size: 11px;
+}
+
+[data-scene="factory"] kbd {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid #647067;
+  border-radius: 3px;
+  background: #27332f;
+  color: #f5e4b6;
+  font: 600 11px/1.45 Consolas, monospace;
+}
+
+[data-scene="factory"] #viewport {
+  position: relative;
+}
+
+[data-scene="factory"] #minimap {
+  background: #162127ef;
+  border-color: #728071;
+  width: min(225px, 38%);
+}
+
+[data-scene="factory"] #minimap-room {
+  background: #273637;
+  border-color: #828977;
+}
+
+.minimap-solid {
+  position: absolute;
+  background: #879484;
+}
+
+[data-scene="factory"] #play-hud {
+  grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
+  padding: 9px 12px;
+}
+
+[data-scene="factory"] #speed-display {
+  grid-column: 1;
+  padding: 8px 10px;
+  border: 1px solid #728071;
+  border-radius: 4px;
+  background: #162127ef;
+}
+
+[data-scene="factory"] #speed-fill {
+  background: #d5af63;
+}
+
+[data-scene="factory"] #stamina-fill {
+  background: #b7c98a;
+}
+
+[data-scene="factory"] footer {
+  padding: 8px 12px;
+  border-color: #50564b;
+  color: #c8d1c1;
+}
+
+[data-scene="factory"] footer a {
+  color: #d7c792;
+  text-underline-offset: 0.2em;
+}
+
+[data-scene="factory"] button {
+  background: #293631;
+  border-color: #687969;
+  color: #eee9da;
+}
+
+[data-scene="factory"] button:hover {
+  background: #3b4b43;
+}
+
+[data-scene="factory"] .gate-label {
+  width: 124px;
+  font-size: 10px;
+  color: #ffe6ae;
+  background: #222723ee;
+}
+
+[data-scene="factory"] .gate-meter span,
+[data-scene="factory"] #minimap-gate {
+  background: #f0af52;
+}
+
+.factory-guide {
+  margin-top: 4px;
+}
+
+.minimap-equipment {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  transform: translate(-50%, 50%);
+  border: 1px solid #7de4df;
+  border-radius: 50%;
+}
+
+.minimap-equipment.catapult { background: #ffc16b; border-color: #ffc16b; }
+.minimap-equipment.rail { width: 8px; height: 2px; background: #7de4df; }
+
+#flight-tutorial {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, calc(-100% - 8px));
+  width: max-content;
+  max-width: min(390px, calc(100% - 20px));
+  padding: 8px 13px;
+  border: 1px solid #b5bf96;
+  border-radius: 4px;
+  background: #162125f5;
+  color: #e4e7d1;
+  font-size: 12px;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+#flight-tutorial::after {
+  position: absolute;
+  bottom: -6px;
+  left: clamp(8px, calc(50% + var(--tutorial-pointer, 0px)), calc(100% - 8px));
+  width: 9px;
+  height: 9px;
+  transform: translateX(-50%) rotate(45deg);
+  border-right: 1px solid #b5bf96;
+  border-bottom: 1px solid #b5bf96;
+  background: #162125;
+  content: '';
+}
+
+#flight-tutorial strong,
+#flight-tutorial span { display: block; }
+#flight-tutorial strong { margin-bottom: 3px; color: #fff0c9; }
+#flight-tutorial b { margin-left: 0.5em; color: #a3e0d6; }

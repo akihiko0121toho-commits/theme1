@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1.0">
+    <title>春風のロロと廃工場の天使｜試遊版</title>
+    <link rel="stylesheet" href="/src/playtest.css">
+  </head>
+  <body data-scene="factory">
+    <main id="app">
+      <div id="viewport">
+        <aside id="flight-tutorial" aria-live="polite" aria-atomic="true" hidden>
+          <strong></strong>
+          <span>キーボード <b data-keyboard></b></span>
+          <span>ゲームパッド <b data-gamepad></b></span>
+        </aside>
+        <aside id="minimap" aria-label="部屋全体とロロの現在位置">
+          <div class="minimap-caption">ミニマップ</div>
+          <div id="minimap-room" aria-hidden="true">
+            <span id="minimap-gate"></span>
+            <span id="minimap-rolo"></span>
+          </div>
+        </aside>
+      </div>
+      <header>
+        <span class="tag">廃工場探索</span>
+        <h1>春風のロロと廃工場の天使<span>試遊版</span></h1>
+        <p id="controls-help"><span><kbd>WASD / 左スティック・十字キー</kbd> 方向</span><span><kbd>M / X</kbd> 翼・走行</span><span><kbd>Space / A</kbd> ジャンプ・羽ばたき</span><span><kbd>N / RB</kbd> 飛行中に溜め、離してランス</span></p>
+        <p class="factory-guide">左側はランス練習、右側は飛行通路。青いレールは通過で加速、橙色の発射台はその上でジャンプ。</p>
+      </header>
+      <aside id="debug" aria-label="操作状態"></aside>
+      <div id="play-hud">
+        <section id="speed-display" aria-label="速度表示">
+          <div class="speed-caption">
+            <span>速度</span>
+            <span><strong id="speed-value">0.0</strong><span class="speed-limit"> / <span id="speed-limit">0</span></span></span>
+          </div>
+          <div id="speed-gauge" role="meter" aria-label="移動速度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0">
+            <span id="speed-fill"></span>
+          </div>
+          <div class="speed-caption stamina-caption"><span>共有スタミナ</span><span id="stamina-value"></span></div>
+          <div id="stamina-gauge" role="meter" aria-label="共有スタミナ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span id="stamina-fill"></span></div>
+        </section>
+        <section id="input-display" aria-label="ブラウザが認識した入力">
+          <div class="input-caption">キーボード / ゲームパッド入力</div>
+          <div class="gamepad">
+            <div class="dpad" role="group" aria-label="方向キー">
+              <span class="pad-key pad-up" data-input="up" role="img" aria-label="上">↑</span>
+              <span class="pad-key pad-left" data-input="left" role="img" aria-label="左">←</span>
+              <span class="pad-center" aria-hidden="true"></span>
+              <span class="pad-key pad-right" data-input="right" role="img" aria-label="右">→</span>
+              <span class="pad-key pad-down" data-input="down" role="img" aria-label="下">↓</span>
+            </div>
+            <div class="pad-actions" role="group" aria-label="アクションキー">
+              <span class="pad-key pad-x" data-input="wings" role="img" aria-label="Xボタン"><b>X</b><small data-key-label="wings">M</small></span>
+              <span class="pad-key pad-a" data-input="action" role="img" aria-label="Aボタン"><b>A</b><small data-key-label="action">Space</small></span>
+              <span class="pad-key pad-rb" data-input="lance" role="img" aria-label="RBボタン"><b>RB</b><small data-key-label="lance">N</small></span>
+            </div>
+          </div>
+          <p id="gamepad-status" role="status">F310を接続し、ボタンを押してください</p>
+        </section>
+      </div>
+      <footer><span id="combat-status"></span><a href="./">飛行操作実験室</a><button id="restore-gate" type="button">門のHPを復元</button><button id="reset" type="button">初期位置に戻す</button></footer>
+      <div id="error" role="alert" hidden></div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

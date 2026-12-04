@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { COMBAT } from '../src/config/combat.ts';
 import { PARAMETERS } from '../src/config/parameters.ts';
+import { FACTORY_SOLIDS, PLAYTEST_PARAMETERS } from '../src/config/playtest.ts';
 import { createCombat, createGate, damageGate, stepCombat } from '../src/simulation/combat.ts';
 import { lanceShape, lanceContact, ellipseContact } from '../src/simulation/attackGeometry.ts';
 import { createState, IDLE, step } from '../src/simulation/world.ts';
@@ -22,6 +23,87 @@ test('非戦闘時の移動・資源は既存stepと一致する',()=>{
     step(a,i,dt,p);stepCombat(b,c,i,dt,p);
     assert.deepEqual(b,a);
   }
+});
+test('試遊版の通路は通過でき、設備の側面は体当たり中も通り抜けない', () => {
+  const stage = PLAYTEST_PARAMETERS;
+  const solid = FACTORY_SOLIDS[0];
+  const startX = solid.x - solid.width / 2 - stage.bodyWidth / 2 - 0.1;
+  const expectedWallX = startX + 0.1;
+  const combat = createCombat(stage);
+  const s = createState(stage);
+  const fly = { ...input, x: 1 };
+  Object.assign(s, { x: startX, y: 11, vx: 45, heading: 0, mode: 'glide', wing: 1, grounded: false });
+  stepCombat(s, combat, fly, stage.fixedStep, stage, COMBAT, FACTORY_SOLIDS);
+  assert.ok(s.x > expectedWallX);
+  Object.assign(s, { x: startX, y: solid.y, vx: 45, vy: 0 });
+  combat.ramRemaining = COMBAT.ram.duration;
+  stepCombat(s, combat, fly, stage.fixedStep, stage, COMBAT, FACTORY_SOLIDS);
+  near(s.x, expectedWallX);
+  assert.equal(s.lastImpact?.surface, '工場の壁');
+});
+
+test('工場設備の上面に着地し、離陸できる', () => {
+  const stage = PLAYTEST_PARAMETERS;
+  const solid = FACTORY_SOLIDS[0];
+  const floorY = solid.y + solid.height / 2 + stage.bodyHeight / 2;
+  const s = createState(stage);
+  const combat = createCombat(stage);
+  Object.assign(s, { x: solid.x, y: floorY + 0.01, vy: -3, mode: 'fall', grounded: false });
+  stepCombat(s, combat, IDLE, stage.fixedStep, stage, COMBAT, FACTORY_SOLIDS);
+  assert.equal(s.grounded, true);
+  near(s.y, floorY);
+  stepCombat(s, combat, { ...IDLE, action: true }, stage.fixedStep, stage, COMBAT, FACTORY_SOLIDS);
+  assert.equal(s.grounded, false);
+  assert.ok(s.y > floorY);
+});
+
+test('翼を開いたまま左右の端を走り抜けると水平速度を引き継ぎ、自然に降下する', () => {
+  const stage = PLAYTEST_PARAMETERS;
+  const solid = FACTORY_SOLIDS[0];
+  const top = solid.y + solid.height / 2 + stage.bodyHeight / 2;
+  for (const direction of [-1, 1]) {
+    const s = createState(stage);
+    const combat = createCombat(stage);
+    const edge = solid.x + direction * (solid.width / 2 + stage.bodyWidth / 2);
+    Object.assign(s, { x: edge - direction * 0.1, y: top, vx: direction * stage.baseSpeed, wing: 1 });
+    const move = { ...input, x: direction };
+    stepCombat(s, combat, move, stage.fixedStep, stage, COMBAT, FACTORY_SOLIDS);
+    assert.equal(s.mode, 'glide');
+    assert.equal(s.grounded, false);
+    near(s.vx, direction * stage.baseSpeed);
+    near(s.vy, 0);
+    near(Math.cos(s.heading), direction);
+    for (let tick = 0; tick < 30; tick++) {
+      stepCombat(s, combat, move, stage.fixedStep, stage, COMBAT, FACTORY_SOLIDS);
+    }
+    near(s.vx, direction * stage.baseSpeed);
+    assert.ok(s.y < top && s.vy < 0);
+  }
+});
+
+test('台の端で逆入力しても実際の速度方向へ滑空し、ジャンプや翼収納は別の処理を使う', () => {
+  const stage = PLAYTEST_PARAMETERS;
+  const solid = FACTORY_SOLIDS[0];
+  const top = solid.y + solid.height / 2 + stage.bodyHeight / 2;
+  const edge = solid.x + solid.width / 2 + stage.bodyWidth / 2;
+  const leave = controls => {
+    const s = createState(stage);
+    Object.assign(s, { x: edge - 0.1, y: top, vx: stage.baseSpeed, wing: 1 });
+    stepCombat(s, createCombat(stage), controls, stage.fixedStep, stage, COMBAT, FACTORY_SOLIDS);
+    return s;
+  };
+  const turn = leave({ ...input, x: -1 });
+  assert.ok(turn.vx > 0);
+  near(turn.heading, 0);
+  const jump = leave({ ...input, x: 1, action: true });
+  assert.ok(jump.vy > 0);
+  assert.equal(jump.lastAction, 'ジャンプ');
+  const folded = leave({ ...IDLE, x: 1 });
+  assert.equal(folded.grounded, false);
+  assert.notEqual(folded.mode, 'glide');
+  const up = leave({ ...input, x: 1, y: 1 });
+  assert.ok(up.vy > 0);
+  assert.equal(up.lastAction, '走行離陸');
 });
 test('羽ばたき成立だけ体当たりを開始し、スタミナ・待ち時間・加速を変更しない',()=>{
   const a=flight(),b=flight(),c=createCombat(p);

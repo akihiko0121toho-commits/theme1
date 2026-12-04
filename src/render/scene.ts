@@ -6,12 +6,20 @@ import { CombatView } from './combat.ts';
 import type { CombatState } from '../simulation/combat.ts';
 import { COMBAT } from '../config/combat.ts';
 import { lanceShape } from '../simulation/attackGeometry.ts';
+import { FACTORY_LOOK } from '../config/playtest.ts';
+import { buildFactory } from './factory.ts';
+import { RoroView } from './roro.ts';
+import { FactoryEquipmentView } from './factoryEquipment.ts';
+import type { FactoryActivity } from '../simulation/factory.ts';
 
 export class FlightScene {
   private combatView: CombatView;
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.OrthographicCamera();
+  private camera: THREE.OrthographicCamera | THREE.PerspectiveCamera;
+  private roro: RoroView | null = null;
+  private equipment: FactoryEquipmentView | null = null;
+  private projected = new THREE.Vector3();
   private character = new THREE.Group();
   private pose = new THREE.Group();
   private wings = new THREE.Group();
@@ -28,21 +36,31 @@ export class FlightScene {
   private lanceOffsetX = 0;
   private lanceOffsetY = 0;
   private lanceViewHeight = 0;
-  constructor(private host: HTMLElement, private p: Parameters) {
+  constructor(private host: HTMLElement, private p: Parameters, factory = false) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, factory ? FACTORY_LOOK.pixelRatioLimit : 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     host.appendChild(this.renderer.domElement);
-    this.scene.background = new THREE.Color(0x101e2b);
-    this.scene.add(new THREE.HemisphereLight(0xd9f5ff, 0x344356, 2.3));
-    const light = new THREE.DirectionalLight(0xffffff, 2.5);
-    light.position.set(-8, 16, 20); this.scene.add(light);
-    this.buildRoom();
-    this.buildCharacter();
-    this.scene.add(this.character);
-    this.combatView = new CombatView(this.scene, host, p);
-    this.camera.position.z = 60;
-    this.camera.near = 0.1; this.camera.far = 150;
+    if (factory) {
+      this.camera = new THREE.PerspectiveCamera(40, 1, 0.1, Math.max(75, FACTORY_LOOK.cameraDistance - FACTORY_LOOK.backWallZ + 24));
+      this.camera.position.z = FACTORY_LOOK.cameraDistance;
+      buildFactory(this.scene, p);
+      this.equipment = new FactoryEquipmentView(this.scene);
+      this.roro = new RoroView(p);
+      this.scene.add(this.roro.root);
+    } else {
+      this.camera = new THREE.OrthographicCamera();
+      this.camera.position.z = 60;
+      this.camera.near = 0.1; this.camera.far = 150;
+      this.scene.background = new THREE.Color(0x101e2b);
+      this.scene.add(new THREE.HemisphereLight(0xd9f5ff, 0x344356, 2.3));
+      const light = new THREE.DirectionalLight(0xffffff, 2.5);
+      light.position.set(-8, 16, 20); this.scene.add(light);
+      this.buildRoom();
+      this.buildCharacter();
+      this.scene.add(this.character);
+    }
+    this.combatView = new CombatView(this.scene, host, p, factory);
     // UIの折り返しやレイアウト変更でも、実際のゲーム枠へ描画サイズを合わせる。
     const resizeObserver = new ResizeObserver(() => this.resize());
     resizeObserver.observe(host);
@@ -151,16 +169,26 @@ export class FlightScene {
     if (height === this.cameraHeight && width === this.cameraWidth) return;
     this.cameraHeight = height;
     this.cameraWidth = width;
-    this.camera.left = -this.cameraWidth / 2; this.camera.right = this.cameraWidth / 2;
-    this.camera.top = this.cameraHeight / 2; this.camera.bottom = -this.cameraHeight / 2;
+    if (this.camera instanceof THREE.PerspectiveCamera) {
+      // 正投影と同じXY範囲。奥行きによる見かけの縮小だけを試遊版に追加する。
+      this.camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(height / (2 * this.camera.position.z)));
+      this.camera.aspect = this.aspect;
+    } else {
+      this.camera.left = -this.cameraWidth / 2; this.camera.right = this.cameraWidth / 2;
+      this.camera.top = this.cameraHeight / 2; this.camera.bottom = -this.cameraHeight / 2;
+    }
     this.camera.updateProjectionMatrix();
   }
-  draw(s: State, combat: CombatState, dt: number) {
-    this.character.position.set(s.x, s.y, 0);
-    this.bodyMaterial.color.setHex(s.stun > 0 ? 0xe574f1 : 0xffc55b);
-    this.wings.scale.x = Math.max(0.1, s.wing);
-    this.wings.visible = s.wing > 0.01;
-    this.pose.rotation.z = combat.phase !== 'idle' || s.mode === 'glide' || s.mode === 'folding' ? s.heading - Math.PI / 2 : 0;
+  draw(s: State, combat: CombatState, dt: number, activity?: FactoryActivity) {
+    if (this.roro) {
+      this.roro.draw(s, combat, this.p, dt);
+    } else {
+      this.character.position.set(s.x, s.y, 0);
+      this.bodyMaterial.color.setHex(s.stun > 0 ? 0xe574f1 : 0xffc55b);
+      this.wings.scale.x = Math.max(0.1, s.wing);
+      this.wings.visible = s.wing > 0.01;
+      this.pose.rotation.z = combat.phase !== 'idle' || s.mode === 'glide' || s.mode === 'folding' ? s.heading - Math.PI / 2 : 0;
+    }
     if (this.p.cameraFollow) {
       const speed = Math.hypot(s.vx, s.vy);
       const ratio = clamp(speed / this.p.cameraSpeedForMaxView, 0, 1);
@@ -203,8 +231,17 @@ export class FlightScene {
     this.camera.position.x = center(s.x + safeLead(leadX, this.cameraWidth), this.p.roomWidth, this.cameraWidth);
     this.camera.position.y = center(s.y + safeLead(leadY, this.cameraHeight), this.p.roomHeight, this.cameraHeight);
     this.camera.updateMatrixWorld();
+    if (activity) this.equipment?.draw(activity, combat.gate, dt);
     this.combatView.draw(s,combat,this.camera,this.host,preview);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  screenPoint(x: number, y: number) {
+    this.projected.set(x, y, 0).project(this.camera);
+    return {
+      x: (this.projected.x + 1) * this.host.clientWidth / 2,
+      y: (1 - this.projected.y) * this.host.clientHeight / 2,
+    };
   }
 
   private blendLead(x: number, y: number, dt: number) {

@@ -54,7 +54,7 @@ export const PARAMETERS = {
   walkSpeed: 8,
   // 走行・等速滑空の共通基準速度。大：両方速くなる。小：両方遅くなる。
   // 関係：baseAcceleration・takeoffSpeed と関係。暫定値／暫定処理。
-  baseSpeed: 30,
+  baseSpeed: 27,
   // 走行と基準滑空速度への共通加速度。大：素早く到達。小：到達に時間がかかる。
   // 関係：速度不足の上昇抑制は別処理。暫定値／暫定処理。
   baseAcceleration: 15,
@@ -128,13 +128,13 @@ export const PARAMETERS = {
 
   // 羽ばたきの加速量。大：速度を得やすい。小：加速が弱い。
   // 関係：flapAccelerationSpeedCap を超える分も加算し、終了後に超過分を回収する。調整用仮値。
-  flapImpulse: 10,
+  flapImpulse: 8,
   // 羽ばたき開始後に追加加速できる最大秒数。大きいほど長く、小さいほど短く継続する。
   // 関係：ボタン解放・スタミナ不足・翼収納・スタン・着地でも終了。初期仮値。
   flapHoldMaxTime: 1.0,
   // 長押し羽ばたき中の追加加速度。大きいほど速く加速し、小さいほど緩やかに加速する。
   // 関係：flapAccelerationSpeedCap を超えても受付時間内は加算。maxSpeed を適用。調整用仮値。
-  flapHoldAcceleration: 20,
+  flapHoldAcceleration: 16,
   // 長押し羽ばたき中の毎秒スタミナ消費量。大きいほど早く消耗し、小さいほど長持ちする。
   // 関係：開始時のstaminaCostに追加して消費。継続中の回復は停止。初期仮値。
   flapHoldStaminaRate: 10,
@@ -144,7 +144,7 @@ export const PARAMETERS = {
   // 滑走の基準値として保持。通常の滑空速度は baseSpeed で調整する。
   flapSpeedCap: 30,
   // 羽ばたき加速の上限目安。flapCooldown 秒で、この値を超えた羽ばたき由来の速度を回収する。
-  flapAccelerationSpeedCap: 50,
+  flapAccelerationSpeedCap: 42,
   // 羽ばたき方向による上下速度の増減量。大：上向き消費・下向き増加が強い。小：上下差が弱い。
   // 関係：flapAccelerationSpeedCap を超える分も加算し、終了後の回収対象に含む。調整用仮値。
   flapVerticalEffect: 1.5,

@@ -13,7 +13,7 @@ export class CombatView {
   private critical: THREE.LineLoop;
   private ram: THREE.LineLoop;
   private label=document.createElement('div');
-  constructor(scene: THREE.Scene,host: HTMLElement,private p: Parameters) {
+  constructor(scene: THREE.Scene,host: HTMLElement,private p: Parameters,private factory = false) {
     const circle=new THREE.BufferGeometry().setFromPoints(Array.from({length:96},(_,i)=>new THREE.Vector3(Math.cos(i/96*Math.PI*2),Math.sin(i/96*Math.PI*2),0)));
     this.critical=new THREE.LineLoop(circle,new THREE.LineBasicMaterial({color:0xffca55}));
     this.ram=new THREE.LineLoop(circle,new THREE.LineBasicMaterial({color:0x75ffca}));
@@ -27,7 +27,7 @@ export class CombatView {
   draw(s: State,c: CombatState,camera: THREE.Camera,host: HTMLElement,preview: LanceShape | null) {
     const g=c.gate;
     this.gate.position.set(g.x,g.y,0);
-    this.gate.visible=!g.open || !COMBAT.gate.hideDestroyed;
+    this.gate.visible=!this.factory && (!g.open || !COMBAT.gate.hideDestroyed);
     this.gate.material.opacity=g.open?0.15:1;
     const shot=preview ?? (c.shotAge<COMBAT.lance.displayTime ? c.shot : null);
     this.triangle.visible=this.critical.visible=Boolean(shot);
@@ -46,7 +46,7 @@ export class CombatView {
     this.label.hidden=Math.abs(anchor.x)>1.2 || Math.abs(anchor.y)>1.2;
     this.label.style.left=((anchor.x+1)*host.clientWidth/2)+'px';
     this.label.style.top=((1-anchor.y)*host.clientHeight/2)+'px';
-    this.label.querySelector('.gate-title')!.textContent=g.open?'門：開放':'検証用の門';
+    this.label.querySelector('.gate-title')!.textContent=g.open?'門：開放':this.factory?'ランス練習用の門':'検証用の門';
     this.label.querySelector('.gate-hp')!.textContent='HP '+g.hp.toFixed(1)+' / '+g.maxHp+(COMBAT.gate.mode==='threshold'?' · 一撃閾値 '+COMBAT.gate.threshold:'');
     const meter=this.label.querySelector<HTMLElement>('.gate-meter')!;meter.hidden=!COMBAT.gate.showHpGauge;
     meter.querySelector<HTMLElement>('span')!.style.width=(g.maxHp>0?g.hp/g.maxHp*100:0)+'%';

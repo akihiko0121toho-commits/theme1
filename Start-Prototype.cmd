@@ -19,7 +19,11 @@ echo The browser will open when the local server is ready.
 echo Keep this window open while playing.
 echo Close this window to stop the server.
 echo.
-node "node_modules\vite\bin\vite.js" --host 127.0.0.1 --open
+if /i "%~1"=="--playtest" (
+  node "node_modules\vite\bin\vite.js" --host 127.0.0.1 --open /playtest.html
+) else (
+  node "node_modules\vite\bin\vite.js" --host 127.0.0.1 --open
+)
 set "launch_result=%errorlevel%"
 popd
 if not "%launch_result%"=="0" pause

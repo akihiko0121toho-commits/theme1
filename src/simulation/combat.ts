@@ -13,6 +13,7 @@ export type CombatState = {
   lanceSource: NonNullable<Input['lanceSource']>;
   shotAge: number; shotHit: boolean; message: string;
 };
+const NO_TERRAIN: readonly Rect[] = [];
 export function createGate(p: Parameters = PARAMETERS, c: CombatConfig = COMBAT): Gate {
   return { x: p.roomWidth*0.25+c.gate.offsetX, y:c.gate.y, width:c.gate.width,height:c.gate.height,
     hp:c.gate.maxHp,maxHp:c.gate.maxHp,damage:0,attack:'—',critical:false,display:0,destroyedTime:0,open:false };
@@ -29,8 +30,8 @@ export function damageGate(g: Gate, damage: number, attack: string, critical: bo
   else if(g.damage>=c.gate.threshold) g.hp=0;
   g.open=g.hp<=0; g.destroyedTime=0;
 }
-// 門の通常衝突は部屋と同じ速度・スタン処理を使用。位置補正だけ長方形へ拡張。
-function collideGate(s: State,previous: Point,g: Gate,p: Parameters,i: Input,immune: boolean) {
+// 門と設備の衝突は部屋と同じ速度・スタン処理を使用。位置補正だけ長方形へ拡張。
+function collideSolid(s: State,previous: Point,g: Rect,p: Parameters,i: Input,immune: boolean,wall = '門') {
   const hx=p.bodyWidth/2,hy=p.bodyHeight/2;
   const left=g.x-g.width/2-hx,right=g.x+g.width/2+hx,bottom=g.y-g.height/2-hy,top=g.y+g.height/2+hy;
   if(previous.y>=top-1e-9 && s.y<=top+1e-9 && s.x>left && s.x<right && s.vy<=0) {
@@ -60,7 +61,7 @@ function collideGate(s: State,previous: Point,g: Gate,p: Parameters,i: Input,imm
   const inward=s.vx*nx+s.vy*ny;
   if(inward>=0) return;
   // 門上面も床として既存の着陸規則を適用する。
-  resolveCollisions(s,p,immune,i,[{surface:ny===1?'床':ny===-1?'天井':'門',nx,ny}]);
+  resolveCollisions(s,p,immune,i,[{surface:ny===1?'床':ny===-1?'天井':wall,nx,ny}]);
   if(ny===1) {s.grounded=true;if(s.stun===0) s.mode='ground';}
 }
 function cancel(c: CombatState, message = '衝突によりランス中断') {
@@ -69,8 +70,10 @@ function cancel(c: CombatState, message = '衝突によりランス中断') {
   c.message = message;
 }
 
-export function stepCombat(s: State,c: CombatState,i: Input,dt: number,p: Parameters=PARAMETERS,config: CombatConfig=COMBAT) {
+export function stepCombat(s: State,c: CombatState,i: Input,dt: number,p: Parameters=PARAMETERS,config: CombatConfig=COMBAT,
+  terrain: readonly Rect[] = NO_TERRAIN) {
   const l=config.lance,g=c.gate,previous={x:s.x,y:s.y},wasStunned=s.stun>0;
+  const wasGrounded = s.grounded;
   c.cooldown=Math.max(0,c.cooldown-dt); c.ramRemaining=Math.max(0,c.ramRemaining-dt);
   g.display=Math.max(0,g.display-dt);
   if(g.open && config.gate.autoRestoreTime>0) {
@@ -142,6 +145,11 @@ export function stepCombat(s: State,c: CombatState,i: Input,dt: number,p: Parame
   if(i.action && s.lastAction==='緊急反転') c.ramRemaining=0;
   const ram=c.ramRemaining>0;
   const target=c.gate;
+  if (terrain.length) {
+    const beforeTerrainSpeed = Math.hypot(s.vx,s.vy);
+    for (const solid of terrain) collideSolid(s,previous,solid,p,i,wasStunned,'工場の壁');
+    consumeFlapExcess(s,beforeTerrainSpeed,p);
+  }
   if(!target.open && ram && !c.ramHit && ellipseContact(s.x,s.y,s.heading,p.bodyWidth*config.ram.size/2,p.bodyHeight*config.ram.size/2,target)) {
     damageGate(target,config.ram.damage+Math.hypot(s.vx,s.vy)*config.ram.speedFactor,'体当たり',false,config);
     c.ramHit=true;s.vx*=config.ram.velocityRetention;s.vy*=config.ram.velocityRetention;
@@ -154,14 +162,24 @@ export function stepCombat(s: State,c: CombatState,i: Input,dt: number,p: Parame
       c.shotHit=true;
     }
   }
-  if(!target.open && !(ram && config.ram.bypassGateCollision)) {
+  const gateBlocks = !target.open && !(ram && config.ram.bypassGateCollision);
+  if(gateBlocks) {
     const beforeSpeed=Math.hypot(s.vx,s.vy);
-    collideGate(s,previous,target,p,i,wasStunned);
+    collideSolid(s,previous,target,p,i,wasStunned);
     consumeFlapExcess(s,beforeSpeed,p);
-    if(s.grounded || s.stun>0) {
-      s.jumpHoldRemaining=0;
-      if(s.flapHoldRemaining>0) finishFlap(s,p);
-    }
+  }
+  // 台を走り抜けた場合は接触判定の後で滑空へ。能動的な離陸は既に別のモードへ移行済み。
+  if (wasGrounded && !s.grounded && s.mode === 'ground' && !wasStunned && i.wings && Math.abs(s.vx) > 1e-6) {
+    s.heading = s.vx > 0 ? 0 : Math.PI;
+    s.facing = Math.sign(s.vx);
+    s.mode = 'glide';
+    s.foldElapsed = 0;
+    s.landingMomentum = false;
+    s.lastAction = '足場から滑空';
+  }
+  if ((terrain.length || gateBlocks) && (s.grounded || s.stun>0)) {
+    s.jumpHoldRemaining=0;
+    if(s.flapHoldRemaining>0) finishFlap(s,p);
     if(s.stun>0) s.landingMomentum=false;
   }
   if(s.stun>0 && c.phase!=='idle') cancel(c);
